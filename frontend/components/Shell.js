@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api, APP_NAME } from "../lib/api";
+import { accessToken, supabase } from "../lib/supabase";
 
 const LINKS = [
   ["/skill-map", "スキルマップ"],
@@ -19,11 +20,12 @@ export default function Shell({ children }) {
 
   useEffect(() => {
     if (publicPage) return;
-    if (!localStorage.getItem("token")) {
-      window.location.href = "/login";
-      return;
-    }
-    api("/api/auth/me")
+    // ログインしていなければ、API を呼ぶ前にログイン画面へ。ログイン中なら Spring Boot に名前を聞く（トークンの確認も兼ねる）
+    accessToken()
+      .then((token) => {
+        if (!token) throw new Error("not logged in");
+        return api("/api/auth/me");
+      })
       .then(setMe)
       .catch(() => {
         window.location.href = "/login";
@@ -56,8 +58,8 @@ export default function Shell({ children }) {
             <span className="mr-3">{me.name}</span>
             <button
               className="text-[#1f6b4a]"
-              onClick={() => {
-                localStorage.removeItem("token");
+              onClick={async () => {
+                await supabase?.auth.signOut();
                 window.location.href = "/login";
               }}
             >

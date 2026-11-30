@@ -7,28 +7,20 @@ import jp.molino.skill.staff.Staff;
 import jp.molino.skill.staff.StaffRepository;
 import jp.molino.skill.task.TaskRepository;
 import jp.molino.skill.task.WorkTask;
-import jp.molino.skill.user.UserAccount;
-import jp.molino.skill.user.UserRepository;
 import org.springframework.boot.CommandLineRunner;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 @Component
 public class DataSeeder implements CommandLineRunner {
-    private final UserRepository users;
     private final StaffRepository staffs;
     private final TaskRepository tasks;
     private final SkillRepository skills;
-    private final PasswordEncoder passwordEncoder;
 
-    public DataSeeder(UserRepository users, StaffRepository staffs, TaskRepository tasks, SkillRepository skills,
-            PasswordEncoder passwordEncoder) {
-        this.users = users;
+    public DataSeeder(StaffRepository staffs, TaskRepository tasks, SkillRepository skills) {
         this.staffs = staffs;
         this.tasks = tasks;
         this.skills = skills;
-        this.passwordEncoder = passwordEncoder;
     }
 
     /**
@@ -38,7 +30,8 @@ public class DataSeeder implements CommandLineRunner {
     @Override
     @Transactional
     public void run(String... args) {
-        if (users.count() == 0) {
+        // 仕事が1件もないのは、作ったばかりの空の DB のときだけ（正規の仕事は下の移行処理が毎回作り直すため）
+        if (tasks.count() == 0) {
             seed();
         }
         migrateBreakfastTasks();
@@ -51,12 +44,6 @@ public class DataSeeder implements CommandLineRunner {
     }
 
     private void seed() {
-        UserAccount manager = new UserAccount();
-        manager.setName("佐藤店長");
-        manager.setEmail("sato@example.com");
-        manager.setPasswordHash(passwordEncoder.encode("password123"));
-        users.save(manager);
-
         Staff sato = staff("佐藤美咲", "ドリンク", "2023-04-01", true);
         Staff tanaka = staff("田中健太", "ドリンク", "2024-01-15", true);
         Staff suzuki = staff("鈴木彩", "フリー", "2024-08-01", true);

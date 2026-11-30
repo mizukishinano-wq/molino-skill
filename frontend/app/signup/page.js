@@ -2,7 +2,26 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { api, errorText, SIGNUP_ENABLED } from "../../lib/api";
+import { SIGNUP_ENABLED } from "../../lib/api";
+import { authErrorText, NOT_CONFIGURED, supabase } from "../../lib/supabase";
+
+const MAX_NAME_LENGTH = 20;
+const MAX_EMAIL_LENGTH = 255;
+const MIN_PASSWORD_LENGTH = 8; // Supabase の Auth の設定（Minimum password length）も同じ値にしておく
+const MAX_PASSWORD_BYTES = 72; // Supabase はパスワードを bcrypt で保存し、bcrypt は先頭72バイトまでしか使わないため
+
+// 以前 Java で行っていた登録時のチェックと同じ内容。登録は Supabase に直接送るので、画面で先に確かめる
+function validate({ name, email, password, passwordConfirm }) {
+  const errors = {};
+  if (!name.trim()) errors.name = "名前を入力してください";
+  else if (name.trim().length > MAX_NAME_LENGTH) errors.name = "名前は" + MAX_NAME_LENGTH + "文字以内で入力してください";
+  if (!email) errors.email = "メールアドレスを入力してください";
+  else if (email.length > MAX_EMAIL_LENGTH || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = "メールアドレスの形式が正しくありません";
+  if (password.length < MIN_PASSWORD_LENGTH) errors.password = "パスワードは" + MIN_PASSWORD_LENGTH + "文字以上で入力してください";
+  else if (new TextEncoder().encode(password).length > MAX_PASSWORD_BYTES) errors.password = "パスワードが長すぎます";
+  if (password !== passwordConfirm) errors.passwordConfirm = "パスワードが一致しません";
+  return errors;
+}
 
 export default function SignupPage() {
   return SIGNUP_ENABLED ? <SignupForm /> : <SignupClosed />;
@@ -33,24 +52,39 @@ function SignupForm() {
 
   async function submit(event) {
     event.preventDefault();
-    setFields({});
-    setSending(true);
-    try {
-      const result = await api("/api/auth/signup", {
-        method: "POST",
-        body: JSON.stringify({ ...form, email: form.email.trim().toLowerCase() }),
-      });
-      localStorage.setItem("token", result.token);
-      window.location.href = "/skill-map";
-    } catch (error) {
-      setFields({ ...(error.fields || {}), form: errorText(error) });
-      setSending(false);
+    const email = form.email.trim().toLowerCase();
+    const errors = validate({ ...form, email });
+    setFields(errors);
+    if (Object.keys(errors).length) return;
+    if (!supabase) {
+      setFields({ form: NOT_CONFIGURED });
+      return;
     }
+    // 登録は Supabase Auth が行う。名前は Supabase の利用者情報（user_metadata）に入れ、Spring Boot はトークンから読む
+    setSending(true);
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password: form.password,
+      options: { data: { name: form.name.trim() } },
+    });
+    if (error) {
+      setFields({ form: authErrorText(error) });
+      setSending(false);
+      return;
+    }
+    if (!data.session) {
+      // Supabase の設定でメールの確認が必要なときは、確認が終わるまでログインできない
+      setFields({ form: "確認のメールを送りました。メールのリンクを開いてから、ログインしてください" });
+      setSending(false);
+      return;
+    }
+    window.location.href = "/skill-map";
   }
 
   return (
     <main className="grid min-h-screen place-items-center p-6">
-      <form onSubmit={submit} className="w-full max-w-md rounded-2xl bg-white p-8">
+      {/* ブラウザ自身のチェック（吹き出し）ではなく、アプリの日本語のチェックで全項目をまとめて表示する */}
+      <form onSubmit={submit} noValidate className="w-full max-w-md rounded-2xl bg-white p-8">
         <h1 className="text-2xl font-bold">社員アカウントを作成</h1>
         <p className="mt-1 text-sm text-stone-500">社員用のアカウントを作成します</p>
         {fields.form && <p className="mt-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{fields.form}</p>}

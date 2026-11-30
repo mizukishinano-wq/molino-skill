@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { api, errorText, SIGNUP_ENABLED } from "../../lib/api";
+import { SIGNUP_ENABLED } from "../../lib/api";
+import { authErrorText, NOT_CONFIGURED, supabase } from "../../lib/supabase";
 
 export default function LoginPage() {
   const [message, setMessage] = useState("");
+  const [sending, setSending] = useState(false);
 
   async function submit(event) {
     event.preventDefault();
@@ -15,16 +17,23 @@ export default function LoginPage() {
       .trim()
       .toLowerCase();
     const password = String(form.get("password") || "");
-    try {
-      const result = await api("/api/auth/login", {
-        method: "POST",
-        body: JSON.stringify({ email, password }),
-      });
-      localStorage.setItem("token", result.token);
-      window.location.href = "/skill-map";
-    } catch (error) {
-      setMessage(errorText(error));
+    if (!email || !password) {
+      setMessage("メールアドレスとパスワードを入力してください");
+      return;
     }
+    if (!supabase) {
+      setMessage(NOT_CONFIGURED);
+      return;
+    }
+    // パスワードの確認は Supabase Auth が行う。成功すると supabase-js がトークンをブラウザに保存する
+    setSending(true);
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) {
+      setMessage(authErrorText(error));
+      setSending(false);
+      return;
+    }
+    window.location.href = "/skill-map";
   }
 
   return (
@@ -49,8 +58,8 @@ export default function LoginPage() {
           パスワード
           <input name="password" type="password" autoComplete="current-password" className="mt-1 w-full rounded border px-3 py-2" />
         </label>
-        <button type="submit" className="mt-6 w-full rounded-md bg-[#1f6b4a] py-3 text-white">
-          ログイン
+        <button type="submit" disabled={sending} className="mt-6 w-full rounded-md bg-[#1f6b4a] py-3 text-white disabled:opacity-60">
+          {sending ? "ログインしています..." : "ログイン"}
         </button>
         {SIGNUP_ENABLED && (
           <p className="mt-4 text-center text-sm text-green-800">

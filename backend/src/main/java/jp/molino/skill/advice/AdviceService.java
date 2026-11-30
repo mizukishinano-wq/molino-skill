@@ -75,7 +75,8 @@ public class AdviceService {
             return new AdviceResponse("すべての仕事を1人でできる状態です。ほかのスタッフに教える役割を任せることを検討してください。", List.of());
         }
 
-        AiAdvice advice = adviceClient.ask(SYSTEM_PROMPT, buildUserPrompt(staff, allTasks, levels, candidates));
+        List<String> candidateNames = candidates.stream().map(WorkTask::getName).distinct().toList();
+        AiAdvice advice = adviceClient.ask(SYSTEM_PROMPT, buildUserPrompt(staff, allTasks, levels, candidates), AiAdvice.jsonSchema(candidateNames));
         Map<String, WorkTask> candidatesByName = candidates.stream()
                 .collect(Collectors.toMap(WorkTask::getName, Function.identity(), (first, second) -> first, LinkedHashMap::new));
         // AI が候補にない仕事名を返すことがあるので、候補と一致するものだけを使う

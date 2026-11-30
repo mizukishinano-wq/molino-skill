@@ -1,3 +1,5 @@
+import { accessToken, supabase } from "./supabase";
+
 // デモ環境では架空の会社名を表示するため、環境変数で切り替える（ビルド時に埋め込まれる）
 export const APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || "Nexora";
 export const SIGNUP_ENABLED = process.env.NEXT_PUBLIC_SIGNUP_ENABLED === "true";
@@ -36,15 +38,17 @@ export function formatJoin(iso) {
 export async function api(path, options = {}) {
   const headers = { ...(options.headers || {}) };
   if (options.body) headers["Content-Type"] = "application/json";
-  const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+  // Supabase Auth のアクセストークンを付けて呼ぶ。Spring Boot がその署名を確かめる
+  const token = await accessToken();
   if (token) headers.Authorization = "Bearer " + token;
   const response = await fetch((process.env.NEXT_PUBLIC_API_URL || "") + path, {
     ...options,
     headers,
   });
   const data = await response.json().catch(() => ({}));
-  if (response.status === 401 && !path.startsWith("/api/auth/login") && !path.startsWith("/api/auth/signup")) {
-    localStorage.removeItem("token");
+  if (response.status === 401) {
+    // トークンが無効（期限切れや取り消し）なので、ログイン状態を消してログイン画面へ
+    await supabase?.auth.signOut();
     window.location.href = "/login";
   }
   if (!response.ok) {

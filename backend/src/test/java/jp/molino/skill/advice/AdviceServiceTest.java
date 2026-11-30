@@ -2,7 +2,9 @@ package jp.molino.skill.advice;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -64,6 +66,17 @@ class AdviceServiceTest {
     }
 
     @Test
+    void AI_に渡す回答の形では_仕事名を候補の名前だけに限る() {
+        when(skills.findByStaffId(1L)).thenReturn(List.of(skill(1L, 10L, 2), skill(1L, 11L, 1)));
+        when(adviceClient.ask(anyString(), anyString(), any())).thenReturn(new AiAdvice("方針", List.of(new AiAdvice.Suggestion("カクテル", "理由"))));
+
+        service.advise(1L);
+
+        // 生ビールは習熟度2（1人でできる）なので候補に入らず、カクテルとオーダー取りだけが選べる
+        verify(adviceClient).ask(anyString(), anyString(), eq(AiAdvice.jsonSchema(List.of("カクテル", "オーダー取り"))));
+    }
+
+    @Test
     void 候補にない仕事名は捨て_教えられる人は在籍中の習熟度3の人だけにする() {
         when(skills.findByStaffId(1L)).thenReturn(List.of(skill(1L, 10L, 2), skill(1L, 11L, 1)));
         Staff sato = staff(2L, "佐藤美咲", "ドリンク", LocalDate.of(2023, 4, 1), true);
@@ -72,7 +85,7 @@ class AdviceServiceTest {
         when(staffService.find(3L)).thenReturn(retired);
         when(skills.findByTaskId(11L)).thenReturn(List.of(skill(2L, 11L, 3), skill(3L, 11L, 3), skill(1L, 11L, 1)));
         when(skills.findByTaskId(12L)).thenReturn(List.of());
-        when(adviceClient.ask(anyString(), anyString())).thenReturn(new AiAdvice("基本から順に教えましょう。", List.of(
+        when(adviceClient.ask(anyString(), anyString(), any())).thenReturn(new AiAdvice("基本から順に教えましょう。", List.of(
                 new AiAdvice.Suggestion("カクテル", "生ビールができるので、次はカクテル。"),
                 new AiAdvice.Suggestion("存在しない仕事", "AI が作った仕事名"),
                 new AiAdvice.Suggestion("生ビール", "すでにできる仕事は候補ではない"),
@@ -95,13 +108,13 @@ class AdviceServiceTest {
         AdviceResponse response = service.advise(1L);
 
         assertThat(response.suggestions()).isEmpty();
-        verify(adviceClient, never()).ask(anyString(), anyString());
+        verify(adviceClient, never()).ask(anyString(), anyString(), any());
     }
 
     @Test
     void 使える提案が1つもなければ_502_を返す() {
         when(skills.findByStaffId(1L)).thenReturn(List.of());
-        when(adviceClient.ask(anyString(), anyString()))
+        when(adviceClient.ask(anyString(), anyString(), any()))
                 .thenReturn(new AiAdvice("方針", List.of(new AiAdvice.Suggestion("存在しない仕事", "理由"))));
 
         assertThatThrownBy(() -> service.advise(1L))

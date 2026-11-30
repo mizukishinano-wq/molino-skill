@@ -42,12 +42,13 @@
 
 ## 主な機能
 
-- **新規登録・ログイン・ログアウト**: JWT による認証。ログインしていない場合はログイン画面へ移動
-- **スキルマップ**: スタッフ × 仕事の習熟度を表で一覧表示。ポジションの切り替え、新人のみの表示、スタッフごとのコメント
+- **新規登録・ログイン・ログアウト**: Supabase Auth を使う。ログインしていない場合はログイン画面へ移動
+- **スキルマップ**: スタッフ × 仕事の習熟度を一覧表示。ポジションの切り替え、新人のみの表示、スタッフごとのコメント。スマホでは、1人ずつのカード表示に切り替わる
+- **注意事項**: スタッフごとのコメントを1画面にまとめて表示し、ポジションでの絞り込みと言葉での検索ができる
 - **スタッフ管理**: 登録・編集・削除、名前検索、ポジションでの絞り込み、退職者の表示切り替え。入店から3か月以内のスタッフは「新人」として表示
 - **スキルの一括編集**: スタッフ1人分の習熟度を1画面でまとめて登録・変更
 - **仕事管理**: 登録・編集・削除、ポジションでの絞り込み。仕事ごとに「できる人」（習熟度2以上・在籍中）を一覧し、習熟度で絞り込み
-- **育成のアドバイス（AI）**: スタッフ詳細のボタンから、次に教えるとよい仕事と理由を AI（Claude）が提案する。教えられる人（習熟度3の在籍中のスタッフ）も一緒に表示する。デモ環境のみ
+- **育成のアドバイス（AI）**: スタッフ詳細のボタンから、次に教えるとよい仕事と理由を AI（Gemini）が提案する。教えられる人（習熟度3の在籍中のスタッフ）も一緒に表示する
 - **入力チェック**: サーバー側で検証し、項目ごとに日本語のエラーメッセージを表示
 
 | 習熟度 | 意味 |
@@ -62,9 +63,10 @@
 | 領域 | 技術 |
 | --- | --- |
 | フロントエンド | Next.js 15（App Router）、React 19、Tailwind CSS v4、JavaScript |
-| バックエンド | Java 21、Spring Boot 3.5、Spring Security、Spring Data JPA、jjwt（JWT） |
-| データベース | PostgreSQL（デモ環境）、H2 Database（ローカル開発） |
-| 認証 | JWT（Bearer トークン）、パスワードは BCrypt でハッシュ化 |
+| バックエンド | Java 21、Spring Boot 3.5、Spring Security（OAuth2 Resource Server）、Spring Data JPA、Flyway |
+| データベース | PostgreSQL（Supabase、デモ環境）、H2 Database（ローカル開発） |
+| 認証 | Supabase Auth。Spring Boot は、Supabase が ES256 で署名したトークンを公開鍵（JWKS）で確かめる |
+| AI | Gemini API（Google の公式 Java SDK `google-genai`） |
 | ホスティング | Vercel（フロントエンド）、Render（バックエンド、Docker） |
 
 ## 使用している外部サービス
@@ -72,35 +74,85 @@
 | サービス | 用途 |
 | --- | --- |
 | [Vercel](https://vercel.com) | Next.js の公開。GitHub の `main` ブランチへの push で自動デプロイ |
-| [Render](https://render.com) | Spring Boot の公開（Docker）と PostgreSQL |
-| [Claude API](https://docs.claude.com)（Anthropic） | 育成のアドバイス。モデルは Claude Opus 5.5、Java の公式 SDK（`anthropic-java`）で呼ぶ |
-
-### 育成のアドバイス（AI）の仕組み
-
-1. スタッフ詳細の「アドバイスをもらう」を押すと、`POST /api/staffs/{id}/advice` が呼ばれる
-2. Spring Boot が、そのスタッフのメインポジション、入店からの期間、仕事ごとの習熟度をまとめて Claude API に送る。**スタッフの名前など、個人を特定できる情報は送らない**
-3. Claude は、決めておいた形（構造化出力の JSON）で「次に教える仕事と理由」を返す
-4. Spring Boot は、候補にない仕事名を取り除き、その仕事を教えられる人をデータベースから選んで画面に返す
-
-API キーは Render の環境変数にだけ置き、コードには書いていません。料金は Claude Console の月の支出上限で管理しています。
+| [Render](https://render.com) | Spring Boot の公開（Docker） |
+| [Supabase](https://supabase.com) | PostgreSQL（データの保存）と Auth（新規登録・ログイン）。リージョンは Render と同じシンガポール |
+| [Gemini API](https://ai.google.dev)（Google） | 育成のアドバイス。モデルは環境変数 `AI_MODEL` で選ぶ（既定は `gemini-3.1-flash-lite`） |
 
 ## アーキテクチャ
 
-ブラウザは Next.js の `/api/*` だけを呼び出し、Next.js（`frontend/app/api/[...path]/route.js`）が Spring Boot へ転送します。
+ブラウザは、**ログインだけを Supabase Auth に直接**行い、それ以外は Next.js の `/api/*` を呼びます。Next.js の API Route（`frontend/app/api/[...path]/route.js`）は、受け取ったリクエストをそのまま Spring Boot へ転送します。Spring Boot は、Supabase が発行したトークンを公開鍵で確かめてから処理します。
 
-```
-【デモ環境】
-ブラウザ ──> Vercel（Next.js） ──> Render（Spring Boot） ──> PostgreSQL
+```mermaid
+flowchart LR
+    Browser["ブラウザ"]
 
-【ローカル開発】
-ブラウザ ──> Next.js（localhost:3000） ──> Spring Boot（localhost:8080） ──> H2
+    subgraph Vercel["Vercel"]
+        Next["Next.js<br/>画面 + /api/* の入口"]
+    end
+
+    subgraph Render["Render（Docker）"]
+        Spring["Spring Boot<br/>API"]
+    end
+
+    subgraph Supabase["Supabase（シンガポール）"]
+        Auth["Auth<br/>新規登録・ログイン"]
+        PG[("PostgreSQL")]
+    end
+
+    Gemini["Gemini API<br/>（Google）"]
+
+    Browser -- "登録・ログイン" --> Auth
+    Browser -- "/api/*<br/>（トークン付き）" --> Next
+    Next -- "そのまま転送" --> Spring
+    Spring -- "トークンの確認に使う公開鍵（JWKS）" --> Auth
+    Spring -- "JDBC（Pooler 経由）" --> PG
+    Spring -- "育成のアドバイス" --> Gemini
 ```
+
+| 環境 | 処理の流れ | データの保存先 | ログイン |
+| --- | --- | --- | --- |
+| デモ環境 | Next.js（Vercel）→ Spring Boot（Render） | Supabase の PostgreSQL | Supabase Auth |
+| ローカル開発 | Next.js（localhost:3000）→ Spring Boot（localhost:8080） | H2 Database（`backend/data/`） | Supabase Auth（デモと同じプロジェクト） |
+
+- ブラウザから Spring Boot を直接呼ばず、Next.js を通すので、Spring Boot の URL や CORS の設定を画面に持たせずに済みます
+- Spring Boot はパスワードを扱いません。登録とログインは Supabase Auth が行い、Spring Boot はトークンの署名・発行元・宛先（`authenticated`）・期限を確かめるだけです
+
+### 育成のアドバイス（AI）の流れ
+
+AI に送るのはポジション・入店からの期間・習熟度だけで、スタッフの名前は送りません。教える人は AI に選ばせず、データベースから選びます。
+
+```mermaid
+sequenceDiagram
+    actor User as 社員（店長）
+    participant Next as Next.js（Vercel）
+    participant Spring as Spring Boot（Render）
+    participant DB as PostgreSQL（Supabase）
+    participant Gemini as Gemini API
+
+    User->>Next: 「アドバイスをもらう」を押す
+    Next->>Spring: POST /api/staffs/{id}/advice
+    Spring->>DB: スタッフ・仕事・習熟度を取得
+    DB-->>Spring: 習熟度の一覧
+    Spring->>Gemini: ポジション・期間・習熟度（名前は送らない）
+    Gemini-->>Spring: 次に教える仕事と理由（決めた形の JSON）
+    Spring->>Spring: 候補にない仕事名を取り除く
+    Spring->>DB: その仕事を教えられる人（習熟度3・在籍中）を取得
+    DB-->>Spring: スタッフ名の一覧
+    Spring-->>Next: 提案 + 教えられる人
+    Next-->>User: アドバイスを表示
+```
+
+API キーは Render の環境変数にだけ置き、コードには書いていません。デモは架空のデータだけなので、Gemini API の無料枠を使っています（無料枠では、送った内容が Google の製品改善に使われることがあるため、実在の店舗のデータは送りません）。
 
 ### このリポジトリとお店で使っている環境
 
 このリポジトリは、架空の会社のデータで動くデモ用です。スクールで学んだ Java を実際に公開して使い、controller / service / repository に分けた業務システムの構成を学ぶために作っています。
 
 アルバイト先のお店で実際に使っている環境は、実在のスタッフのデータを扱うため、別の非公開リポジトリで管理しています。
+
+## DB 設計
+
+ER 図とテーブル定義は [docs/database.md](docs/database.md) にまとめています。テーブルは Flyway の SQL（`backend/src/main/resources/db/migration/`）で作り、Supabase では全テーブルで RLS を有効にしています。
 
 ## ローカルでの起動方法
 
@@ -109,17 +161,26 @@ API キーは Render の環境変数にだけ置き、コードには書いて�
 - Node.js（Next.js 15 が動くバージョン）
 - JDK 21
 - Gradle 8.14（Gradle Wrapper は同梱していません。Gradle 8.14 は JDK 17〜24 で動かします）
+- ログインに使う Supabase のプロジェクト（URL と publishable キー）
 
 ### 1. バックエンドを起動
 
 ```bash
 cd backend
-gradle bootRun     # http://localhost:8080
+SUPABASE_URL=https://<プロジェクトID>.supabase.co gradle bootRun     # http://localhost:8080
 ```
 
-初回起動時に初期データが作成されます。データは `backend/data/` に保存されます（Git 管理外）。環境変数 `JWT_SECRET` を設定しない場合は、起動ごとに一時的な署名鍵を作るため、再起動するとログインし直しになります。
+初回起動時に、Flyway がテーブルを作り、見本のデータを入れます。データは `backend/data/` に保存されます（Git 管理外）。`SUPABASE_URL` は、ログインのトークンを確かめるのに使います（未設定だと起動しません）。
 
 ### 2. フロントエンドを起動
+
+`frontend/.env.local` に、Supabase の URL と publishable キーを書きます（どちらも画面に埋め込む前提の公開の値です）。
+
+```
+NEXT_PUBLIC_SUPABASE_URL=https://<プロジェクトID>.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+NEXT_PUBLIC_SIGNUP_ENABLED=true
+```
 
 ```bash
 cd frontend
@@ -129,7 +190,7 @@ npm run dev        # http://localhost:3000
 
 ### 3. ログイン
 
-ローカル環境とデモ環境では、次のアカウントでログインできます。
+デモ環境と、デモと同じ Supabase のプロジェクトを使うローカル環境では、次のアカウントでログインできます。新規登録もできます。
 
 - メール: `sato@example.com`
 - パスワード: `password123`
@@ -142,23 +203,24 @@ npm run dev        # http://localhost:3000
 
 | 変数名 | 必須 | 説明 |
 | --- | --- | --- |
-| `DATABASE_URL` | ○ | JDBC 形式の接続先（例: `jdbc:postgresql://ホスト:5432/DB名`）。未設定ならローカルの H2 |
-| `DATABASE_USERNAME` | ○ | データベースのユーザー名 |
+| `DATABASE_URL` | ○ | JDBC 形式の接続先。Supabase の Pooler を使う（例: `jdbc:postgresql://aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?sslmode=require`）。未設定ならローカルの H2 |
+| `DATABASE_USERNAME` | ○ | データベースのユーザー名（Supabase では `postgres.<プロジェクトID>`） |
 | `DATABASE_PASSWORD` | ○ | データベースのパスワード |
-| `JWT_SECRET` | ○ | JWT の署名鍵（32文字以上）。短い値や公開済みの値では起動しません |
-| `OPEN_SIGNUP` | | `true` で新規登録を有効にする（デモ環境） |
-| `ANTHROPIC_API_KEY` | | Claude API のキー。未設定なら育成のアドバイスは 503 を返す |
-| `AI_MODEL` | | 使うモデル（未設定なら `claude-opus-5-5`） |
-| `ALLOWED_EMAILS` | | 新規登録が無効のとき、ログインを許可する追加のメールアドレス（カンマ区切り） |
+| `SUPABASE_URL` | ○ | Supabase のプロジェクトの URL。ここからトークン確認用の公開鍵を取る |
+| `GEMINI_API_KEY` | | Gemini API のキー。未設定なら育成のアドバイスは 503 を返す |
+| `AI_MODEL` | | 使うモデル（未設定なら `gemini-3.1-flash-lite`） |
+| `DATABASE_POOL_SIZE` | | DB への同時接続数（未設定なら 5） |
 
 ### フロントエンド（Vercel）
 
-| 変数名 | 対象 | 説明 |
+| 変数名 | 必須 | 説明 |
 | --- | --- | --- |
-| `BACKEND_URL` | デモ | Spring Boot の URL |
-| `NEXT_PUBLIC_APP_NAME` | デモ | 画面に表示する会社名（未設定なら「Nexora」） |
-| `NEXT_PUBLIC_SIGNUP_ENABLED` | デモ | `true` で新規登録画面とリンクを表示 |
-| `NEXT_PUBLIC_AI_ENABLED` | デモ | `true` でスタッフ詳細に育成のアドバイスを表示 |
+| `BACKEND_URL` | ○ | Spring Boot の URL |
+| `NEXT_PUBLIC_SUPABASE_URL` | ○ | Supabase のプロジェクトの URL |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | ○ | Supabase の publishable キー（公開の値。Data API は無効なので、このキーでテーブルは読めない） |
+| `NEXT_PUBLIC_APP_NAME` | | 画面に表示する会社名（未設定なら「Nexora」） |
+| `NEXT_PUBLIC_SIGNUP_ENABLED` | | `true` で新規登録画面とリンクを表示 |
+| `NEXT_PUBLIC_AI_ENABLED` | | `true` でスタッフ詳細に育成のアドバイスを表示 |
 
 `NEXT_PUBLIC_` で始まる変数はビルド時に画面へ埋め込まれるため、変更したら再デプロイが必要です。
 
@@ -166,17 +228,22 @@ npm run dev        # http://localhost:3000
 
 ```
 frontend/
-  app/                  各画面（login, signup, skill-map, staffs, tasks）と API の入口
-  components/           共通ヘッダー・UI部品
+  app/                  各画面（login, signup, skill-map, notes, staffs, tasks）と API の入口
+  components/           共通ヘッダー・UI部品・コメント（注意事項）の部品
   lib/api.js            クライアント側の API 呼び出しと表示用の定数
+  lib/supabase.js       Supabase Auth（登録・ログイン・トークン）
 backend/
   Dockerfile            Render で動かすためのイメージ
   src/main/java/jp/molino/skill/
-    auth, user          新規登録・ログイン・ユーザー
+    auth                ログイン中の利用者の情報（トークンから取り出す）
     staff, task, skill  機能別の controller / service / repository / entity / DTO（record）
-    advice              育成のアドバイス（Claude API の呼び出し）
-    security            JWT の発行と検証
-    config              セキュリティ設定・初期データ
+    advice              育成のアドバイス（Gemini API の呼び出し）
+    config              セキュリティ設定（トークンの確認）・初期データ
+  src/main/resources/db/
+    migration           Flyway のテーブル定義（V1, V2, ...）
+    vendor/postgresql   PostgreSQL のときだけ動く SQL（RLS の有効化）
+docs/
+  database.md           DB 設計（ER 図・テーブル定義）
 ```
 
 ## 工夫した点
@@ -207,7 +274,6 @@ backend/
 
 ### 技術面の課題
 
-- データベースを Supabase に移し、ログインを Supabase Auth にする（作業中）
 - ポジションをデータベースのテーブルで管理し、画面から追加・変更できるようにする
 - 自動テストを増やす（今は育成のアドバイスの単体テストだけ）。GitHub Actions で push のたびに実行する
 - 育成のアドバイスの使用回数に、アプリ側でも上限を設ける
