@@ -64,7 +64,7 @@
 | --- | --- |
 | フロントエンド | Next.js 15（App Router）、React 19、Tailwind CSS v4、JavaScript |
 | バックエンド | Java 21、Spring Boot 3.5、Spring Security（OAuth2 Resource Server）、Spring Data JPA、Flyway |
-| データベース | PostgreSQL（Supabase、デモ環境）、H2 Database（ローカル開発） |
+| データベース | PostgreSQL（デモ環境。今は Render の PostgreSQL で、Supabase へ移行中）、H2 Database（ローカル開発） |
 | 認証 | Supabase Auth。Spring Boot は、Supabase が ES256 で署名したトークンを公開鍵（JWKS）で確かめる |
 | AI | Gemini API（Google の公式 Java SDK `google-genai`） |
 | ホスティング | Vercel（フロントエンド）、Render（バックエンド、Docker） |
@@ -75,7 +75,7 @@
 | --- | --- |
 | [Vercel](https://vercel.com) | Next.js の公開。GitHub の `main` ブランチへの push で自動デプロイ |
 | [Render](https://render.com) | Spring Boot の公開（Docker） |
-| [Supabase](https://supabase.com) | PostgreSQL（データの保存）と Auth（新規登録・ログイン）。リージョンは Render と同じシンガポール |
+| [Supabase](https://supabase.com) | Auth（新規登録・ログイン）。データの保存（PostgreSQL）も Supabase へ移行中。リージョンは Render と同じシンガポール |
 | [Gemini API](https://ai.google.dev)（Google） | 育成のアドバイス。モデルは環境変数 `AI_MODEL` で選ぶ（既定は `gemini-3.1-flash-lite`） |
 
 ## アーキテクチャ
@@ -90,13 +90,14 @@ flowchart LR
         Next["Next.js<br/>画面 + /api/* の入口"]
     end
 
-    subgraph Render["Render（Docker）"]
-        Spring["Spring Boot<br/>API"]
+    subgraph Render["Render"]
+        Spring["Spring Boot<br/>API（Docker）"]
+        RenderPG[("PostgreSQL<br/>（今のデータの保存先）")]
     end
 
     subgraph Supabase["Supabase（シンガポール）"]
         Auth["Auth<br/>新規登録・ログイン"]
-        PG[("PostgreSQL")]
+        PG[("PostgreSQL<br/>（移行先）")]
     end
 
     Gemini["Gemini API<br/>（Google）"]
@@ -105,13 +106,16 @@ flowchart LR
     Browser -- "/api/*<br/>（トークン付き）" --> Next
     Next -- "そのまま転送" --> Spring
     Spring -- "トークンの確認に使う公開鍵（JWKS）" --> Auth
-    Spring -- "JDBC（Pooler 経由）" --> PG
+    Spring -- "JDBC" --> RenderPG
+    Spring -. "移行中（JDBC・Pooler 経由）" .-> PG
     Spring -- "育成のアドバイス" --> Gemini
 ```
 
+**データベースの移行について:** データの保存先を Render の PostgreSQL から Supabase の PostgreSQL に移す作業を進めています。テーブルは Flyway の SQL で作るので、移行先でも同じ定義で作られます。ただ、Render から Supabase の接続プール（Pooler）への接続が暗号化の途中で切られる問題が残っており、解決するまでは Render の PostgreSQL で動かしています。
+
 | 環境 | 処理の流れ | データの保存先 | ログイン |
 | --- | --- | --- | --- |
-| デモ環境 | Next.js（Vercel）→ Spring Boot（Render） | Supabase の PostgreSQL | Supabase Auth |
+| デモ環境 | Next.js（Vercel）→ Spring Boot（Render） | Render の PostgreSQL（Supabase へ移行中） | Supabase Auth |
 | ローカル開発 | Next.js（localhost:3000）→ Spring Boot（localhost:8080） | H2 Database（`backend/data/`） | Supabase Auth（デモと同じプロジェクト） |
 
 - ブラウザから Spring Boot を直接呼ばず、Next.js を通すので、Spring Boot の URL や CORS の設定を画面に持たせずに済みます
@@ -126,7 +130,7 @@ sequenceDiagram
     actor User as 社員（店長）
     participant Next as Next.js（Vercel）
     participant Spring as Spring Boot（Render）
-    participant DB as PostgreSQL（Supabase）
+    participant DB as PostgreSQL
     participant Gemini as Gemini API
 
     User->>Next: 「アドバイスをもらう」を押す
@@ -274,6 +278,7 @@ docs/
 
 ### 技術面の課題
 
+- データベースを Render から Supabase に移す（Render から Supabase の接続プールへの接続が切られる原因を調査中）
 - ポジションをデータベースのテーブルで管理し、画面から追加・変更できるようにする
 - 自動テストを増やす（今は育成のアドバイスの単体テストだけ）。GitHub Actions で push のたびに実行する
 - 育成のアドバイスの使用回数に、アプリ側でも上限を設ける

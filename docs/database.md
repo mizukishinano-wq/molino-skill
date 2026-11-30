@@ -4,7 +4,7 @@
 
 | 環境 | データベース |
 | --- | --- |
-| デモ | Supabase の PostgreSQL（シンガポール） |
+| デモ | PostgreSQL。今は Render の PostgreSQL で、Supabase（シンガポール）へ移行中 |
 | ローカル開発 | H2 Database（PostgreSQL モード、`backend/data/molino-local`） |
 
 ## ER 図
