@@ -4,7 +4,7 @@
 
 | 環境 | データベース |
 | --- | --- |
-| デモ | PostgreSQL。今は Render の PostgreSQL で、Supabase（シンガポール）へ移行中 |
+| デモ | Render の PostgreSQL（シンガポール） |
 | ローカル開発 | H2 Database（PostgreSQL モード、`backend/data/molino-local`） |
 
 ## ER 図
@@ -89,7 +89,8 @@ erDiagram
 
 ## セキュリティ
 
-- Supabase は、`public` スキーマのテーブルを外から読み書きできる API（Data API）を持っています。このプロジェクトでは **Data API を無効**にしたうえで、**全テーブルで RLS（行ごとのアクセス制御）を有効**にし、許可のルール（ポリシー）は作っていません。Data API が有効になっても、外からは何も読めません
+- DB に接続できるのは Spring Boot だけです。画面（ブラウザ）は DB に直接つながらず、必ず Spring Boot の API を通ります
+- PostgreSQL のときは、**全テーブルで RLS（行ごとのアクセス制御）を有効**にし、許可のルール（ポリシー）は作っていません。Supabase のように、テーブルを外から読み書きできる API（Data API）を持つサービスに DB を移しても、そこからは何も読めないようにするためです（Supabase への移行を試したときに入れ、今の Render の PostgreSQL でもそのまま有効にしています）
 - RLS は、Flyway の `afterMigrate` の SQL（`db/vendor/postgresql/afterMigrate.sql`）で、起動のたびに全テーブルに設定します。テーブルを増やしたときも自動で対象になります
 - Spring Boot はテーブルの持ち主として接続するので、RLS の影響を受けません
 
