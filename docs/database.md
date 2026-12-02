@@ -99,3 +99,4 @@ erDiagram
 | --- | --- | --- |
 | V1 | `V1__create_tables.sql` | users・staffs・tasks・skills を作成。外部キー・習熟度の制約・索引を追加 |
 | V2 | `V2__drop_users.sql` | ログインを Supabase Auth に移したので、users を削除 |
+| V3 | `V3__AddSampleNotes.java` | デモの見本のスタッフに、コメント（注意事項）の見本を足す。コメントが空の人だけに入れる。文章は `SampleNotes` で管理するため、SQL ではなく Java で書いている |

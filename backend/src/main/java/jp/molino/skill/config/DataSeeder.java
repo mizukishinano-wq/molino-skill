@@ -228,6 +228,7 @@ public class DataSeeder implements CommandLineRunner {
         staff.setPosition(position);
         staff.setJoinDate(LocalDate.parse(joinDate));
         staff.setActive(active);
+        staff.setNote(SampleNotes.NOTES.getOrDefault(name, ""));
         return staffs.save(staff);
     }
 

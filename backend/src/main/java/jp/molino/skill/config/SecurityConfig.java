@@ -1,7 +1,6 @@
 package jp.molino.skill.config;
 
 import java.util.Collection;
-import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -18,9 +17,6 @@ import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.web.cors.CorsConfiguration;
-import org.springframework.web.cors.CorsConfigurationSource;
-import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 /**
  * ログインは Supabase Auth が行う。画面は Supabase から受け取ったアクセストークンを Authorization ヘッダーで送り、
@@ -38,10 +34,10 @@ public class SecurityConfig {
             response.setContentType("application/json;charset=UTF-8");
             response.getWriter().write("{\"message\":\"ログインしてください\",\"fields\":{}}");
         };
-        // トークンは Cookie ではなく Authorization ヘッダーで送るため、CSRF 対策は不要でセッションも使わない
+        // トークンは Cookie ではなく Authorization ヘッダーで送るため、CSRF 対策は不要でセッションも使わない。
+        // ブラウザは Spring Boot を直接呼ばず、Next.js（同じサイトの /api/*）が転送するので、CORS（別サイトからの呼び出しの許可）は設定しない
         return http
                 .csrf(csrf -> csrf.disable())
-                .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/**").authenticated()
@@ -74,22 +70,5 @@ public class SecurityConfig {
     private static OAuth2TokenValidator<Jwt> audienceIsAuthenticated() {
         return new JwtClaimValidator<Object>(JwtClaimNames.AUD, audience ->
                 audience instanceof Collection<?> values ? values.contains(AUTHENTICATED) : AUTHENTICATED.equals(audience));
-    }
-
-    @Bean
-    public CorsConfigurationSource corsConfigurationSource() {
-        CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOriginPatterns(List.of(
-                "http://localhost:*",
-                "http://127.0.0.1:*",
-                "http://10.*:*",
-                "http://192.168.*:*",
-                "http://172.*:*",
-                "https://*.trycloudflare.com"));
-        configuration.addAllowedHeader("*");
-        configuration.addAllowedMethod("*");
-        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-        source.registerCorsConfiguration("/api/**", configuration);
-        return source;
     }
 }

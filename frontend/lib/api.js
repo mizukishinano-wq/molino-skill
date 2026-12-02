@@ -41,7 +41,8 @@ export async function api(path, options = {}) {
   // Supabase Auth のアクセストークンを付けて呼ぶ。Spring Boot がその署名を確かめる
   const token = await accessToken();
   if (token) headers.Authorization = "Bearer " + token;
-  const response = await fetch((process.env.NEXT_PUBLIC_API_URL || "") + path, {
+  // 画面は必ず同じサイトの /api/* を呼ぶ（Next.js の route.js が Spring Boot へ転送する）
+  const response = await fetch(path, {
     ...options,
     headers,
   });
