@@ -74,8 +74,8 @@
 | サービス | 用途 |
 | --- | --- |
 | [Vercel](https://vercel.com) | Next.js の公開。GitHub の `main` ブランチへの push で自動デプロイ |
-| [Render](https://render.com) | Spring Boot の公開（Docker）と PostgreSQL（データの保存）。リージョンはシンガポール |
-| [Supabase](https://supabase.com) | Auth（新規登録・ログイン）。リージョンは Render と同じシンガポール |
+| [Render](https://render.com) | Spring Boot の公開（Docker）と PostgreSQL（データの保存）。リージョンは米国（Oregon） |
+| [Supabase](https://supabase.com) | Auth（新規登録・ログイン）。リージョンはシンガポール |
 | [Gemini API](https://ai.google.dev)（Google） | 育成のアドバイス。モデルは環境変数 `AI_MODEL` で選ぶ（既定は `gemini-3.1-flash-lite`） |
 
 ## アーキテクチャ
@@ -90,7 +90,7 @@ flowchart LR
         Next["Next.js<br/>画面 + /api/* の入口"]
     end
 
-    subgraph Render["Render（シンガポール）"]
+    subgraph Render["Render（米国 Oregon）"]
         Spring["Spring Boot<br/>API（Docker）"]
         PG[("PostgreSQL")]
     end
@@ -143,6 +143,8 @@ sequenceDiagram
 ```
 
 API キーは Render の環境変数にだけ置き、コードには書いていません。デモは架空のデータだけなので、Gemini API の無料枠を使っています（無料枠では、送った内容が Google の製品改善に使われることがあるため、実在の店舗のデータは送りません）。
+
+Render を米国（Oregon）に置いているのは、Gemini API が送信元の地域を確認していて、Render のシンガポールからの呼び出しが `User location is not supported for the API use.`（400）で拒否されたためです（2026年12月）。DB も Spring Boot と同じリージョンに置き、DB への問い合わせごとに国をまたぐ通信が起きないようにしています。
 
 ### このリポジトリとお店で使っている環境
 
@@ -203,7 +205,7 @@ npm run dev        # http://localhost:3000
 
 | 変数名 | 必須 | 説明 |
 | --- | --- | --- |
-| `DATABASE_URL` | ○ | JDBC 形式の接続先。Render の PostgreSQL の内部用の URL を使う（例: `jdbc:postgresql://<ホスト名>/<DB名>`）。未設定ならローカルの H2 |
+| `DATABASE_URL` | ○ | JDBC 形式の接続先。Render の PostgreSQL の内部用の URL を使う（例: `jdbc:postgresql://<ホスト名>/<DB名>`）。Spring Boot と同じリージョンに置く。未設定ならローカルの H2 |
 | `DATABASE_USERNAME` | ○ | データベースのユーザー名 |
 | `DATABASE_PASSWORD` | ○ | データベースのパスワード |
 | `SUPABASE_URL` | ○ | Supabase のプロジェクトの URL。ここからトークン確認用の公開鍵を取る |

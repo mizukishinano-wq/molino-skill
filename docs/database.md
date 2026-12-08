@@ -4,7 +4,7 @@
 
 | 環境 | データベース |
 | --- | --- |
-| デモ | Render の PostgreSQL（シンガポール） |
+| デモ | Render の PostgreSQL（米国 Oregon） |
 | ローカル開発 | H2 Database（PostgreSQL モード、`backend/data/molino-local`） |
 
 ## ER 図
