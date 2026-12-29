@@ -64,7 +64,7 @@
 | --- | --- |
 | フロントエンド | Next.js 15（App Router）、React 19、Tailwind CSS v4、JavaScript |
 | バックエンド | Java 21、Spring Boot 3.5、Spring Security（OAuth2 Resource Server）、Spring Data JPA、Flyway |
-| データベース | PostgreSQL（デモ環境、Render）、H2 Database（ローカル開発）。テーブルは Flyway で管理 |
+| データベース | PostgreSQL（デモ環境、Supabase）、H2 Database（ローカル開発）。テーブルは Flyway で管理 |
 | 認証 | Supabase Auth。Spring Boot は、Supabase が ES256 で署名したトークンを公開鍵（JWKS）で確かめる |
 | AI | Gemini API（Google の公式 Java SDK `google-genai`） |
 | ホスティング | Vercel（フロントエンド）、Render（バックエンド、Docker） |
@@ -74,8 +74,8 @@
 | サービス | 用途 |
 | --- | --- |
 | [Vercel](https://vercel.com) | Next.js の公開。GitHub の `main` ブランチへの push で自動デプロイ |
-| [Render](https://render.com) | Spring Boot の公開（Docker）と PostgreSQL（データの保存）。リージョンは米国（Oregon） |
-| [Supabase](https://supabase.com) | Auth（新規登録・ログイン）。リージョンはシンガポール |
+| [Render](https://render.com) | Spring Boot の公開（Docker）。リージョンは米国（Oregon） |
+| [Supabase](https://supabase.com) | Auth（新規登録・ログイン、シンガポール）と PostgreSQL（データの保存、米国 Oregon）。プロジェクトを2つに分けている |
 | [Gemini API](https://ai.google.dev)（Google） | 育成のアドバイス。モデルは環境変数 `AI_MODEL` で選ぶ（既定は `gemini-3.1-flash-lite`） |
 
 ## アーキテクチャ
@@ -92,11 +92,11 @@ flowchart LR
 
     subgraph Render["Render（米国 Oregon）"]
         Spring["Spring Boot<br/>API（Docker）"]
-        PG[("PostgreSQL")]
     end
 
-    subgraph Supabase["Supabase（シンガポール）"]
-        Auth["Auth<br/>新規登録・ログイン"]
+    subgraph Supabase["Supabase"]
+        Auth["Auth（シンガポール）<br/>新規登録・ログイン"]
+        PG[("PostgreSQL（米国 Oregon）")]
     end
 
     Gemini["Gemini API<br/>（Google）"]
@@ -111,7 +111,7 @@ flowchart LR
 
 | 環境 | 処理の流れ | データの保存先 | ログイン |
 | --- | --- | --- | --- |
-| デモ環境 | Next.js（Vercel）→ Spring Boot（Render） | Render の PostgreSQL | Supabase Auth |
+| デモ環境 | Next.js（Vercel）→ Spring Boot（Render） | Supabase の PostgreSQL | Supabase Auth |
 | ローカル開発 | Next.js（localhost:3000）→ Spring Boot（localhost:8080） | H2 Database（`backend/data/`） | Supabase Auth（デモと同じプロジェクト） |
 
 - ブラウザから Spring Boot を直接呼ばず、Next.js を通すので、画面に Spring Boot の URL を持たせずに済みます。Spring Boot には CORS（別のサイトからの呼び出しの許可）を設定していないので、ほかのサイトのページから API を呼ばれることもありません
@@ -144,7 +144,7 @@ sequenceDiagram
 
 API キーは Render の環境変数にだけ置き、コードには書いていません。デモは架空のデータだけなので、Gemini API の無料枠を使っています（無料枠では、送った内容が Google の製品改善に使われることがあるため、実在の店舗のデータは送りません）。
 
-Render を米国（Oregon）に置いているのは、Gemini API が送信元の地域を確認していて、Render のシンガポールからの呼び出しが `User location is not supported for the API use.`（400）で拒否されたためです（2026年12月）。DB も Spring Boot と同じリージョンに置き、DB への問い合わせごとに国をまたぐ通信が起きないようにしています。
+Render を米国（Oregon）に置いているのは、Gemini API が送信元の地域を確認していて、Render のシンガポールからの呼び出しが `User location is not supported for the API use.`（400）で拒否されたためです（2026年12月）。DB（Supabase）も Spring Boot と同じ地域に置き、DB への問い合わせごとに国をまたぐ通信が起きないようにしています。
 
 ### このリポジトリとお店で使っている環境
 
@@ -205,8 +205,8 @@ npm run dev        # http://localhost:3000
 
 | 変数名 | 必須 | 説明 |
 | --- | --- | --- |
-| `DATABASE_URL` | ○ | JDBC 形式の接続先。Render の PostgreSQL の内部用の URL を使う（例: `jdbc:postgresql://<ホスト名>/<DB名>`）。Spring Boot と同じリージョンに置く。未設定ならローカルの H2 |
-| `DATABASE_USERNAME` | ○ | データベースのユーザー名 |
+| `DATABASE_URL` | ○ | JDBC 形式の接続先。Supabase の Session pooler を使う（例: `jdbc:postgresql://<poolerのホスト名>:5432/postgres?sslmode=require`）。Spring Boot と同じ地域に置く。未設定ならローカルの H2 |
+| `DATABASE_USERNAME` | ○ | データベースのユーザー名（`postgres.<プロジェクトID>`） |
 | `DATABASE_PASSWORD` | ○ | データベースのパスワード |
 | `SUPABASE_URL` | ○ | Supabase のプロジェクトの URL。ここからトークン確認用の公開鍵を取る |
 | `GEMINI_API_KEY` | | Gemini API のキー。未設定なら育成のアドバイスは 503 を返す |
@@ -276,7 +276,7 @@ docs/
 
 ### 技術面の課題
 
-- データベースを Supabase の PostgreSQL に移すことも試したが、Render から Supabase の接続プールへの接続が暗号化の前に切られるため、保留にしている（同じ Docker イメージでも自宅のネットワークからは接続できたので、Render の外向きの IP からの接続だけが切られていると考えている）
+- 仕事一覧も、仕事ごとに DB へ問い合わせて「できる人」を数えているため、スキルマップと同じように、まとめて読む形に直す
 - ポジションをデータベースのテーブルで管理し、画面から追加・変更できるようにする
 - 自動テストを増やす（今は、育成のアドバイス・AI のキーの確認・ログインした人の名前の取り出しの単体テストだけ）。GitHub Actions で push のたびに実行する
 - Next.js を 16 に上げる（`npm audit` で、Next.js と、その中の postcss に指摘がある。直すには大きなバージョンアップが必要）

@@ -4,7 +4,7 @@
 
 | 環境 | データベース |
 | --- | --- |
-| デモ | Render の PostgreSQL（米国 Oregon） |
+| デモ | Supabase の PostgreSQL（米国 Oregon）。接続プール（Session pooler）を通してつなぐ |
 | ローカル開発 | H2 Database（PostgreSQL モード、`backend/data/molino-local`） |
 
 ## ER 図
@@ -38,7 +38,7 @@ erDiagram
 
 - スタッフと仕事は多対多の関係で、その間を `skills`（習熟度）がつなぎます。1人のスタッフ・1つの仕事につき、習熟度は1行だけです
 - **習熟度0（未経験）は行を作りません。** 習熟度を0にすると、その行を削除します。そのため、表にある習熟度は1〜3だけです
-- ログインする利用者は、このデータベースのテーブルではなく **Supabase Auth**（`auth` スキーマ）が管理します。アプリのテーブルとは外部キーでつないでいません
+- ログインする利用者は、このデータベースではなく、別の Supabase プロジェクトの **Supabase Auth** が管理します。アプリのテーブルとは外部キーでつないでいません
 
 ## テーブル定義
 
@@ -90,7 +90,7 @@ erDiagram
 ## セキュリティ
 
 - DB に接続できるのは Spring Boot だけです。画面（ブラウザ）は DB に直接つながらず、必ず Spring Boot の API を通ります
-- PostgreSQL のときは、**全テーブルで RLS（行ごとのアクセス制御）を有効**にし、許可のルール（ポリシー）は作っていません。Supabase のように、テーブルを外から読み書きできる API（Data API）を持つサービスに DB を移しても、そこからは何も読めないようにするためです（Supabase への移行を試したときに入れ、今の Render の PostgreSQL でもそのまま有効にしています）
+- PostgreSQL のときは、**全テーブルで RLS（行ごとのアクセス制御）を有効**にし、許可のルール（ポリシー）は作っていません。Supabase はテーブルを外から読み書きできる API（Data API）を持つため、そこからは何も読めないようにするためです
 - RLS は、Flyway の `afterMigrate` の SQL（`db/vendor/postgresql/afterMigrate.sql`）で、起動のたびに全テーブルに設定します。テーブルを増やしたときも自動で対象になります
 - Spring Boot はテーブルの持ち主として接続するので、RLS の影響を受けません
 

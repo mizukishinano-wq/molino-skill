@@ -9,7 +9,7 @@ alwaysApply: true
 - フロントエンド: Next.js 15（App Router）、React 19、Tailwind CSS v4、JavaScript（TypeScript は使わない）
 - バックエンド: Spring Boot 3.5（Java 21）、Spring Security（OAuth2 Resource Server）、Spring Data JPA、Flyway
 - ログイン: Supabase Auth。Spring Boot は、Supabase が発行したトークンを公開鍵（JWKS）で確かめるだけで、パスワードは扱わない
-- データ: ローカルは H2、デモは PostgreSQL（Render）。このリポジトリはデモ用で、実店舗向けの環境は別の非公開リポジトリで管理している
+- データ: ローカルは H2、デモは PostgreSQL（Supabase）。このリポジトリはデモ用で、実店舗向けの環境は別の非公開リポジトリで管理している
 
 # 守ること
 
