@@ -44,14 +44,15 @@ public class DataSeeder implements CommandLineRunner {
     }
 
     private void seed() {
+        // 新人（入店3か月以内）の見本は、固定の日付だと時間がたつと0人になるため、データを作る日から数えた日付にする
         Staff sato = staff("佐藤美咲", "ドリンク", "2023-04-01", true);
         Staff tanaka = staff("田中健太", "ドリンク", "2024-01-15", true);
         Staff suzuki = staff("鈴木彩", "フリー", "2024-08-01", true);
         Staff takahashi = staff("高橋悠斗", "デシャップ", "2025-03-01", true);
         Staff yamamoto = staff("山本蓮", "入口", "2026-08-01", true);
-        Staff ito = staff("伊藤葵", "ドリンク", "2026-09-01", true);
-        Staff nakamura = staff("中村結衣", "8階", "2026-09-15", true);
-        Staff kobayashi = staff("小林翔", "フリー", "2026-10-01", true);
+        Staff ito = staff("伊藤葵", "ドリンク", daysAgo(45), true);
+        Staff nakamura = staff("中村結衣", "8階", daysAgo(30), true);
+        Staff kobayashi = staff("小林翔", "フリー", daysAgo(14), true);
         staff("渡辺修", "入口", "2022-06-01", false);
 
         WorkTask beer = task("生ビール", "ドリンク");
@@ -98,16 +99,16 @@ public class DataSeeder implements CommandLineRunner {
         skill(yamamoto, beer, 1, "2026-10-01");
         skill(yamamoto, machine, 2, "2026-09-28");
 
-        skill(ito, beer, 2, "2026-10-09");
-        skill(ito, sour, 2, "2026-10-11");
-        skill(ito, machine, 2, "2026-09-30");
+        skill(ito, beer, 2, daysAgo(12));
+        skill(ito, sour, 2, daysAgo(7));
+        skill(ito, machine, 2, daysAgo(20));
 
-        skill(nakamura, machine, 1, "2026-10-05");
-        skill(kobayashi, beer, 1, "2026-10-03");
+        skill(nakamura, machine, 1, daysAgo(15));
+        skill(kobayashi, beer, 1, daysAgo(6));
 
         skill(suzuki, order, 2, "2026-08-19");
         skill(takahashi, check, 2, "2026-05-20");
-        skill(kobayashi, bussing, 1, "2026-10-04");
+        skill(kobayashi, bussing, 1, daysAgo(4));
         skill(sato, reserve, 2, "2026-04-12");
     }
 
@@ -220,6 +221,10 @@ public class DataSeeder implements CommandLineRunner {
         if (tasks.findByNameAndPosition(name, position).isEmpty()) {
             task(name, position);
         }
+    }
+
+    private static String daysAgo(int days) {
+        return LocalDate.now().minusDays(days).toString();
     }
 
     private Staff staff(String name, String position, String joinDate, boolean active) {
